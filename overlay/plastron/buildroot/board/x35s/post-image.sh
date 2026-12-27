@@ -31,7 +31,7 @@ cp "$COMMON"/* "$WORK/" 2>/dev/null || true
 sed -e '/^setexpr zy_state ${scriptaddr} + 0x100000$/d' \
 	-e 's/^\([[:space:]]*\)setexpr try ${try} + 1$/\1if test "${try}" = "0"; then setenv try 1; elif test "${try}" = "1"; then setenv try 2; else setenv try 3; fi/' \
 	"$COMMON/bootstate.cmd" > "$WORK/bootstate.cmd"
-if grep -q setexpr "$WORK/bootstate.cmd" "$BOARD_DIR/boot-prelude.cmd" "$COMMON/boot-slots.cmd"; then
+if grep -h -v '^[[:space:]]*#' "$WORK/bootstate.cmd" "$BOARD_DIR/boot-prelude.cmd" "$COMMON/boot-slots.cmd" | grep -q setexpr; then
 	echo "x35s post-image: a setexpr is left in the boot script" >&2
 	exit 1
 fi
