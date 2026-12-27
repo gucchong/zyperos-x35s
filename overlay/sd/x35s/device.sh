@@ -40,6 +40,7 @@ WIFI_DOWN="no adapter, or it did not come up"
 
 # Wi-Fi follows a USB adapter as it comes and goes, as on the Pixel 2
 wifi_follow() {
+	/sbin/modprobe -q rtl8xxxu 2>/dev/null
 	i=0
 	while [ $i -lt 200 ] && pidof splash > /dev/null; do
 		sleep 0.1
