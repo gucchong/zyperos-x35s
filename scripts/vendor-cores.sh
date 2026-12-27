@@ -38,6 +38,10 @@ for s in mk/build-*.sh; do
 		-e 's/\[ "\$GOT" = "\$SHA" \]/true/g' "$s"
 done
 
+# Ubuntu 22.04 arm64 apt no longer offers this exact gcc-12 revision;
+# unpin it so the patched pcsx_rearmed core still builds with its memcard fix.
+sed -i 's/gcc-12=12\.3\.0-1ubuntu1~22\.04\.3/gcc-12/' mk/pcsx-rearmed.Dockerfile
+
 # The checks run their cores in Docker, as root, and their cleanup (an rm
 # as this user) trips on the files Docker left: on a runner with sudo, the
 # cleanup falls back to it
