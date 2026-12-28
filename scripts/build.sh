@@ -43,7 +43,7 @@ sh "$HERE/scripts/vendor-cores.sh" "$ZY"
 # own merge says nothing about a line that did not take.
 sh "$HERE/scripts/kernel-fragment-check.sh" "$ZY"
 
-PLASTRON_RELEASE=1 make -C "$ZY/plastron" x35s
+make -C "$ZY/plastron" x35s
 cp "$ZY/plastron/out/x35s-sdcard.img" "$OUT/x35s-sdcard.img"
 
 # The release's files, packed where the build's output is (the Docker volume)

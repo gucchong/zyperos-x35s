@@ -67,7 +67,7 @@ if ! grep -q '^x35s:' "$ZY/plastron/Makefile"; then
 .PHONY: x35s
 x35s: builder volume cores
 	docker run --rm -t --init $(STAMP) -v $(CURDIR):/src:ro $(SOURCES) \
-		-v $(VOLUME):/work $(IMAGE) env FLAVOR=x35s sh /src/scripts/build.sh $(X35S_TARGET)
+		-v $(VOLUME):/work $(IMAGE) env FLAVOR=x35s PLASTRON_RELEASE=1 sh /src/scripts/build.sh $(X35S_TARGET)
 	$(if $(X35S_TARGET),,$(MAKE) copy-out OUTPUT=output-x35s CARD=x35s-sdcard.img)
 MK
 fi

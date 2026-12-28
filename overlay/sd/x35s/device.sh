@@ -94,3 +94,85 @@ device_log() {
 			sed 's/^/kernel: /'
 	} >> "$LOG" 2>&1 &
 }
+
+# USB: px2 is shared between NCM (File Transfer / SSH) and mass_storage (USB Drive).
+# Windows caches its NCM driver by VID/PID/bcdDevice and keeps a failed 0x0201
+# decision; 0x2410 gives it a clean first look. usbdrive sets 0x0301 for the
+# drive and resets bcdDevice to 0x0201 on exit, so restore the NCM parameters
+# here whenever the gadget is in NCM mode, and keep os_desc/use=0 on the drive.
+if [ -f /run/zyperos-osdesc.pid ]; then
+	kill "$(cat /run/zyperos-osdesc.pid 2>/dev/null)" 2>/dev/null || true
+	rm -f /run/zyperos-osdesc.pid
+fi
+if [ ! -f /run/zyperos-usbfix.pid ] || ! kill -0 "$(cat /run/zyperos-usbfix.pid 2>/dev/null)" 2>/dev/null; then
+	(
+		g=/sys/kernel/config/usb_gadget/px2
+		udc=fcc00000.usb
+		fails=0
+		while :; do
+			if ls "$g/configs/c.1/" 2>/dev/null | grep -q '^mass_storage'; then
+				cur=$(cat "$g/os_desc/use" 2>/dev/null)
+				[ "$cur" = 0 ] || echo 0 > "$g/os_desc/use" 2>/dev/null
+				fails=0
+			elif [ -e "$g/configs/c.1/ncm.usb0" ]; then
+				ser=$(tr -d ':' < "$g/functions/ncm.usb0/dev_addr" 2>/dev/null | tr 'a-f' 'A-F')
+				need=0
+				[ "$(cat "$g/bcdDevice" 2>/dev/null)" = 0x2410 ] || need=1
+				[ "$(cat "$g/bDeviceClass" 2>/dev/null)" = 0x02 ] || need=1
+				[ "$(cat "$g/configs/c.1/bmAttributes" 2>/dev/null)" = 0xc0 ] || need=1
+				[ "$(cat "$g/configs/c.1/MaxPower" 2>/dev/null)" = 254 ] || need=1
+				[ -n "$ser" ] && [ "$(cat "$g/strings/0x409/serialnumber" 2>/dev/null)" = "$ser" ] || need=1
+				[ -e "$g/configs/c.2" ] && need=1
+				[ -e "$g/os_desc/c.1" ] && need=1
+				[ "$(cat "$g/os_desc/use" 2>/dev/null)" = 1 ] || need=1
+				if [ "$need" = 1 ] && [ "$fails" -lt 3 ]; then
+					bound=$(cat "$g/UDC" 2>/dev/null)
+					[ -n "$bound" ] && echo "" > "$g/UDC" 2>/dev/null
+					sleep 0.3
+					rm -f "$g/configs/c.2/ncm.usb0" 2>/dev/null
+					rmdir "$g/configs/c.2/strings/0x409" 2>/dev/null
+					rmdir "$g/configs/c.2/strings" 2>/dev/null
+					rmdir "$g/configs/c.2" 2>/dev/null
+					rm -f "$g/os_desc/c.1" 2>/dev/null
+					echo 0x0200 > "$g/bcdUSB" 2>/dev/null
+					echo 0x2410 > "$g/bcdDevice" 2>/dev/null
+					echo 0x02 > "$g/bDeviceClass" 2>/dev/null
+					echo 0x00 > "$g/bDeviceSubClass" 2>/dev/null
+					echo 0x00 > "$g/bDeviceProtocol" 2>/dev/null
+					echo 0xC0 > "$g/configs/c.1/bmAttributes" 2>/dev/null
+					echo 0xfe > "$g/configs/c.1/MaxPower" 2>/dev/null
+					[ -n "$ser" ] && echo "$ser" > "$g/strings/0x409/serialnumber" 2>/dev/null
+					echo 0xcd > "$g/os_desc/b_vendor_code" 2>/dev/null
+					echo MSFT100 > "$g/os_desc/qw_sign" 2>/dev/null
+					echo WINNCM > "$g/functions/ncm.usb0/os_desc/interface.ncm/compatible_id" 2>/dev/null
+					echo 1 > "$g/os_desc/use" 2>/dev/null
+					[ -n "$bound" ] && echo "$bound" > "$g/UDC" 2>/dev/null
+					sleep 0.5
+					if [ "$(cat "$g/bcdDevice" 2>/dev/null)" = 0x2410 ] && [ "$(cat "$g/bDeviceClass" 2>/dev/null)" = 0x02 ]; then
+						fails=0
+					else
+						fails=$((fails + 1))
+						[ "$fails" -ge 3 ] && { sleep 3; fails=0; }
+					fi
+				fi
+				if ip link show usb0 >/dev/null 2>&1; then
+					dhcp=$(awk '/^[[:space:]]*start[[:space:]]/ {print $2; exit}' /run/udhcpd-cable.conf 2>/dev/null)
+					if [ -n "$dhcp" ]; then
+						host=${dhcp%.*}.$(( ${dhcp##*.} - 1 ))
+						ip addr show usb0 2>/dev/null | grep -q "$host/30" || {
+							ip addr flush dev usb0 2>/dev/null
+							ip addr add "$host/30" dev usb0 2>/dev/null
+						}
+					fi
+					ip link set usb0 up 2>/dev/null
+					ps | grep -q '[u]dhcpd -f /run/udhcpd-cable.conf' || {
+						/usr/sbin/udhcpd -f /run/udhcpd-cable.conf >/dev/null 2>&1 &
+						echo $! > /run/udhcpd-cable.pid
+					}
+				fi
+			fi
+			sleep 0.2
+		done
+	) &
+	echo $! > /run/zyperos-usbfix.pid
+fi
